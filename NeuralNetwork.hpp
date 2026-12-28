@@ -4,6 +4,7 @@
 #include <iostream>
 #include <vector>
 #include <algorithm>
+#include <functional>
 
 // use typedefs for future ease for changing data types like : float to double
 typedef float Scalar;
@@ -11,11 +12,36 @@ typedef Eigen::MatrixXf Matrix;
 typedef Eigen::RowVectorXf RowVector;
 typedef Eigen::VectorXf ColVector;
 
+struct Activation {
+    std::function<Scalar(Scalar)> function;
+    std::function<Scalar(Scalar)> derivative;
+};
+
 // neural network implementation class!
 class NeuralNetwork {
 public:
-    // constructor
+    ///////////////////////
+    // Constructors
+    ///////////////////////
+
+    // Defaults to ID as activation function
     NeuralNetwork(std::vector<uint> topology, Scalar learningRate = Scalar(0.005));
+
+    // Allows setting activation function for hidden and output layers
+    NeuralNetwork(std::vector<uint> topology,
+                  Activation hiddenActivation,
+                  Activation outputActivation,
+                  Scalar learningRate = Scalar(0.005));
+
+    // Provided Activator functions
+    static const Activation TANH;
+    static const Activation SIGMOID;
+    static const Activation RELU;
+    static const Activation ID;
+
+    ///////////////////////
+    // Using Neural Network
+    ///////////////////////
 
     // function for forward propagation of data
     void propagateForward(RowVector& input);
@@ -34,17 +60,29 @@ public:
     void train(std::vector<RowVector*> input_data, 
                std::vector<RowVector*> output_data);
 
+private:
+
+    void initialize(std::vector<uint> topology,
+                    Activation hiddenActivation,
+                    Activation outputActivation,
+                    Scalar learningRate);
+
     // storage objects for working of neural network
     /*
-          use pointers when using std::vector<Class> as std::vector<Class> calls destructor of 
-          Class as soon as it is pushed back! when we use pointers it can't do that, besides
-          it also makes our neural network class less heavy!! It would be nice if you can use
-          smart pointers instead of usual ones like this
-        */
+        use pointers when using std::vector<Class> as std::vector<Class> calls destructor of 
+        Class as soon as it is pushed back! when we use pointers it can't do that, besides
+        it also makes our neural network class less heavy!! It would be nice if you can use
+        smart pointers instead of usual ones like this
+    */
     std::vector<RowVector*> neuronLayers; // stores the different layers of out network
     std::vector<RowVector*> cacheLayers; // stores the unactivated (activation fn not yet applied) values of layers
     std::vector<RowVector*> deltas; // stores the error contribution of each neurons
     std::vector<Matrix*> weights; // the connection weights itself
     Scalar learningRate;
     std::vector<uint> topology;
+
+    // Storing hidden layer and output layer activation functions + derivatives
+    Activation hiddenActivation;
+    Activation outputActivation;
+
 };

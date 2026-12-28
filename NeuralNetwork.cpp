@@ -1,13 +1,33 @@
 #include "NeuralNetwork.hpp"
 
-Scalar activationFunction(Scalar x);
-Scalar activationFunctionDerivative(Scalar x);
-
-// constructor of neural network class
+// Simple Constructor
 NeuralNetwork::NeuralNetwork(std::vector<uint> topology, Scalar learningRate)
+{
+    initialize(topology, ID, ID, learningRate);
+}
+
+// Complex
+NeuralNetwork::NeuralNetwork(std::vector<uint> topology,
+                             Activation hiddenActivation,
+                             Activation outputActivation,
+                             Scalar learningRate)
+{  
+    initialize(topology, hiddenActivation, outputActivation, learningRate);
+}
+
+void NeuralNetwork::initialize(std::vector<uint> topology,
+                               Activation hiddenActivation,
+                               Activation outputActivation,
+                               Scalar learningRate)
 {
     this->topology = topology;
     this->learningRate = learningRate;
+
+    // Setting activation functions
+    this->hiddenActivation = hiddenActivation;
+    this->outputActivation = outputActivation;
+
+
     for (uint i = 0; i < topology.size(); i++) {
 
         // initialize neuron layers (adding bias neuraon to hidden + input)
@@ -43,7 +63,7 @@ NeuralNetwork::NeuralNetwork(std::vector<uint> topology, Scalar learningRate)
             }
         }
     }
-};
+}
 
 void NeuralNetwork::propagateForward(RowVector& input)
 {
@@ -57,14 +77,17 @@ void NeuralNetwork::propagateForward(RowVector& input)
     // unaryExpr applies the given function to all elements of CURRENT_LAYER
     for (uint i = 1; i < topology.size(); i++) {
 
-        // NEW: Store un-activated output * weight sums in cacheLayer
+        // Store un-activated output * weight sums in cacheLayer
         (*cacheLayers[i]) = (*neuronLayers[i - 1]) * (*weights[i - 1]);
-        // std::cout << "Z values: " << *cacheLayers[i] << std::endl;
         
+        // Activation function depends on layer
+        std::function<Scalar(Scalar)> activationFunction = hiddenActivation.function;
+        if (i == topology.size() - 1) activationFunction = outputActivation.function;
+
         // Store activated cacheLayer values in neuronLayer
         neuronLayers[i]->block(0, 0, 1, topology[i])
             = cacheLayers[i]->block(0, 0, 1, topology[i])
-                .unaryExpr([](Scalar x) { return activationFunction(x); });
+                .unaryExpr([&activationFunction](Scalar x) { return activationFunction(x); });
     }
 }
 
@@ -85,20 +108,31 @@ void NeuralNetwork::updateWeights()
 {
     // topology.size()-1 = weights.size()
     for (uint i = 0; i < topology.size() - 1; i++) {
+
+        // Activation function depends on layer
+        std::function<Scalar(Scalar)> activationDerivative = hiddenActivation.derivative;
+        if (i == topology.size() - 2) activationDerivative = outputActivation.derivative;
+
         // in this loop we are iterating over the different layers (from first hidden to output layer)
         // if this layer is the output layer, there is no bias neuron there, number of neurons specified = number of cols
         // if this layer not the output layer, there is a bias neuron and number of neurons specified = number of cols -1
         if (i != topology.size() - 2) {
             for (uint c = 0; c < weights[i]->cols() - 1; c++) {
                 for (uint r = 0; r < weights[i]->rows(); r++) {
-                    weights[i]->coeffRef(r, c) += learningRate * deltas[i + 1]->coeffRef(c) * activationFunctionDerivative(cacheLayers[i + 1]->coeffRef(c)) * neuronLayers[i]->coeffRef(r);
+                    weights[i]->coeffRef(r, c) += learningRate * 
+                                                  deltas[i + 1]->coeffRef(c) * 
+                                                  activationDerivative(cacheLayers[i + 1]->coeffRef(c)) * 
+                                                  neuronLayers[i]->coeffRef(r);
                 }
             }
         }
         else {
             for (uint c = 0; c < weights[i]->cols(); c++) {
                 for (uint r = 0; r < weights[i]->rows(); r++) {
-                    weights[i]->coeffRef(r, c) += learningRate * deltas[i + 1]->coeffRef(c) * activationFunctionDerivative(cacheLayers[i + 1]->coeffRef(c)) * neuronLayers[i]->coeffRef(r);
+                    weights[i]->coeffRef(r, c) += learningRate * 
+                                                  deltas[i + 1]->coeffRef(c) * 
+                                                  activationDerivative(cacheLayers[i + 1]->coeffRef(c)) * 
+                                                  neuronLayers[i]->coeffRef(r);
                 }
             }
         }
@@ -123,36 +157,28 @@ void NeuralNetwork::train(std::vector<RowVector*> input_data, std::vector<RowVec
     }
 }
 
-// Tanh
-// Scalar activationFunction(Scalar x)
-// {
-//     return tanhf(x);
-// }
+const Activation NeuralNetwork::TANH = {
+    [](Scalar x) { return std::tanh(x); },
+    [](Scalar x) {
+        Scalar t = std::tanh(x);
+        return 1.0f - t * t;
+    }
+};
 
-// Scalar activationFunctionDerivative(Scalar x)
-// {
-//     return 1 - tanhf(x) * tanhf(x);
-// }
+const Activation NeuralNetwork::SIGMOID = {
+    [](Scalar x) { return 1.0f / (1.0f + std::exp(-x)); },
+    [](Scalar x) {
+        Scalar s = 1.0f / (1.0f + std::exp(-x));
+        return s * (1.0f - s);
+    }
+};
 
-// Identity
-// Scalar activationFunction(Scalar x)
-// {
-//     return x;
-// }
+const Activation NeuralNetwork::RELU = {
+    [](Scalar x) { return std::max(Scalar(0), x); },
+    [](Scalar x) { return x > 0 ? 1.0f : 0.0f; }
+};
 
-// Scalar activationFunctionDerivative(Scalar x)
-// {
-//     return 1.0f;
-// }
-
-// RELU
-Scalar activationFunction(Scalar x)
-{
-    return std::max(0.0f, x);
-}
-
-Scalar activationFunctionDerivative(Scalar x)
-{
-    return x > 0.0f ? 1.0f : 0.0f;
-}
-
+const Activation NeuralNetwork::ID = {
+    [](Scalar x) { return x; },
+    [](Scalar x) { return 1.0f; }
+};

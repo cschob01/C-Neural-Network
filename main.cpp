@@ -13,7 +13,7 @@ void ReadCSV(std::string filename, std::vector<RowVector*>& data);
 typedef std::vector<RowVector*> data;
 int main()
 {
-    NeuralNetwork n({ 2, 3, 1 });
+    NeuralNetwork n({ 2, 3, 1 }, NeuralNetwork::ID, NeuralNetwork::ID);
     data in_dat, out_dat;
     genData("test");
     ReadCSV("test-in.txt", in_dat);
