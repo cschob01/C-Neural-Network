@@ -18,15 +18,6 @@ NeuralNetwork::NeuralNetwork(std::vector<uint> topology, Scalar learningRate)
         cacheLayers.push_back(new RowVector(layer_size));
         deltas.push_back(new RowVector(layer_size));
 
-        // CHANGED
-        // // initialize cache and delta vectors
-        // cacheLayers.push_back(new RowVector(neuronLayers.size()));
-        // deltas.push_back(new RowVector(neuronLayers.size()));
-
-        // // NEW: deltas and cached store entries for each neuron
-        // cacheLayers.push_back(new RowVector(neuronLayers.back()->size()));
-        // deltas.push_back(new RowVector(neuronLayers.back()->size()));
-
         // vector.back() gives the handle to recently added element
         // coeffRef gives the reference of value at that place 
         // (using this as we are using pointers here)
@@ -74,10 +65,6 @@ void NeuralNetwork::propagateForward(RowVector& input)
         neuronLayers[i]->block(0, 0, 1, topology[i])
             = cacheLayers[i]->block(0, 0, 1, topology[i])
                 .unaryExpr([](Scalar x) { return activationFunction(x); });
-
-        // // CHANGED
-        // (*neuronLayers[i]) = (*neuronLayers[i - 1]) * (*weights[i - 1]);
-        // neuronLayers[i]->block(0, 0, 1, topology[i]).unaryExpr(std::ptr_fun(activationFunction));
     }
 }
 

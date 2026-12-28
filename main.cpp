@@ -16,16 +16,16 @@ int main()
     NeuralNetwork n({ 2, 3, 1 });
     data in_dat, out_dat;
     genData("test");
-    ReadCSV("test-in", in_dat);
-    ReadCSV("test-out", out_dat);
+    ReadCSV("test-in.txt", in_dat);
+    ReadCSV("test-out.txt", out_dat);
     n.train(in_dat, out_dat);
     return 0;
 }
 
 void genData(std::string filename)
 {
-    std::ofstream file1(filename + "-in");
-    std::ofstream file2(filename + "-out");
+    std::ofstream file1(filename + "-in.txt");
+    std::ofstream file2(filename + "-out.txt");
     for (uint r = 0; r < 1000; r++) {
         Scalar x = rand() / Scalar(RAND_MAX);
         Scalar y = rand() / Scalar(RAND_MAX);
