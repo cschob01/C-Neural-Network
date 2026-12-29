@@ -99,13 +99,15 @@ void NeuralNetwork::propagateForward(RowVector& input)
 void NeuralNetwork::calcErrors(RowVector& output)
 {
     // calculate the errors made by neurons of last layer
-    (*deltas.back()) = -loss.derivative(output, *neuronLayers.back());
+    (*deltas.back()) = (-loss.derivative(output, *neuronLayers.back()))
+                       .cwiseProduct(cacheLayers.back()->unaryExpr(outputActivation.derivative));
 
     // error calculation of hidden layers is different
     // we will begin by the last hidden layer
     // and we will continue till the first hidden layer
     for (uint i = topology.size() - 2; i > 0; i--) {
-        (*deltas[i]) = (*deltas[i + 1]) * (weights[i]->transpose());
+        (*deltas[i]) = (*deltas[i + 1]) * (weights[i]->transpose())
+                       .cwiseProduct(cacheLayers[i]->unaryExpr(hiddenActivation.derivative));
     }
 }
 
@@ -113,10 +115,6 @@ void NeuralNetwork::updateWeights()
 {
     // topology.size()-1 = weights.size()
     for (uint i = 0; i < topology.size() - 1; i++) {
-
-        // Activation function depends on layer
-        std::function<Scalar(Scalar)> activationDerivative = hiddenActivation.derivative;
-        if (i == topology.size() - 2) activationDerivative = outputActivation.derivative;
 
         // in this loop we are iterating over the different layers (from first hidden to output layer)
         // if this layer is the output layer, there is no bias neuron there, number of neurons specified = number of cols
@@ -126,7 +124,6 @@ void NeuralNetwork::updateWeights()
                 for (uint r = 0; r < weights[i]->rows(); r++) {
                     weights[i]->coeffRef(r, c) += learningRate * 
                                                   deltas[i + 1]->coeffRef(c) * 
-                                                  activationDerivative(cacheLayers[i + 1]->coeffRef(c)) * 
                                                   neuronLayers[i]->coeffRef(r);
                 }
             }
@@ -136,7 +133,6 @@ void NeuralNetwork::updateWeights()
                 for (uint r = 0; r < weights[i]->rows(); r++) {
                     weights[i]->coeffRef(r, c) += learningRate * 
                                                   deltas[i + 1]->coeffRef(c) * 
-                                                  activationDerivative(cacheLayers[i + 1]->coeffRef(c)) * 
                                                   neuronLayers[i]->coeffRef(r);
                 }
             }
