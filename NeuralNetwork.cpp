@@ -3,29 +3,34 @@
 // Simple Constructor
 NeuralNetwork::NeuralNetwork(std::vector<uint> topology, Scalar learningRate)
 {
-    initialize(topology, ID, ID, learningRate);
+    initialize(topology, ID, ID, MSE, learningRate);
 }
 
 // Complex
 NeuralNetwork::NeuralNetwork(std::vector<uint> topology,
                              Activation hiddenActivation,
                              Activation outputActivation,
+                             Loss loss,
                              Scalar learningRate)
 {  
-    initialize(topology, hiddenActivation, outputActivation, learningRate);
+    initialize(topology, hiddenActivation, outputActivation, loss, learningRate);
 }
 
 void NeuralNetwork::initialize(std::vector<uint> topology,
                                Activation hiddenActivation,
                                Activation outputActivation,
+                               Loss loss,
                                Scalar learningRate)
 {
     this->topology = topology;
     this->learningRate = learningRate;
 
-    // Setting activation functions
+    // Setting activation functions + derivatives
     this->hiddenActivation = hiddenActivation;
     this->outputActivation = outputActivation;
+
+    // Setting loss function + derivative
+    this->loss = loss;
 
 
     for (uint i = 0; i < topology.size(); i++) {
@@ -94,7 +99,7 @@ void NeuralNetwork::propagateForward(RowVector& input)
 void NeuralNetwork::calcErrors(RowVector& output)
 {
     // calculate the errors made by neurons of last layer
-    (*deltas.back()) = output - (*neuronLayers.back());
+    (*deltas.back()) = -loss.derivative(output, *neuronLayers.back());
 
     // error calculation of hidden layers is different
     // we will begin by the last hidden layer
@@ -153,7 +158,10 @@ void NeuralNetwork::train(std::vector<RowVector*> input_data, std::vector<RowVec
         std::cout << "Expected output is : " << *output_data[i] << std::endl;
         std::cout << "Output produced is : " << *neuronLayers.back() << std::endl;
         propagateBackward(*output_data[i]);
-        std::cout << "MSE : " << std::sqrt((*deltas.back()).dot((*deltas.back())) / deltas.back()->size()) << std::endl;
+        std::cout << std::fixed << std::setprecision(8)
+                  << "Loss result : "
+                  << loss.function(*output_data[i], *neuronLayers.back())
+                  << std::endl;
     }
 }
 
@@ -181,4 +189,52 @@ const Activation NeuralNetwork::RELU = {
 const Activation NeuralNetwork::ID = {
     [](Scalar x) { return x; },
     [](Scalar x) { return 1.0f; }
+};
+
+const Loss NeuralNetwork::HSE = {
+    [](RowVector& target, RowVector& prediction) {
+        return 0.5f * (target - prediction).squaredNorm();
+    },
+    [](RowVector& target, RowVector& prediction) {
+        return prediction - target;
+    }
+};
+
+const Loss NeuralNetwork::MSE = {
+    [](RowVector& target, RowVector& prediction) {
+        return (target - prediction).squaredNorm() / target.size();
+    },
+    [](RowVector& target, RowVector& prediction) {
+        return (2.0f / target.size()) * (prediction - target);
+    }
+};
+
+const Loss NeuralNetwork::MAE = {
+    [](RowVector& target, RowVector& prediction) {
+        return (target - prediction).cwiseAbs().mean();
+    },
+    [](RowVector& target, RowVector& prediction) {
+        return (prediction - target).unaryExpr(
+            [](Scalar x) {
+                return (x > 0) ? 1.0f : (x < 0) ? -1.0f : 0.0f;
+            }
+        ) / target.size();
+    }
+};
+
+const Loss NeuralNetwork::BCE = {
+    [](RowVector& target, RowVector& prediction) {
+        const Scalar eps = 1e-7f;
+        RowVector p = prediction.array().max(eps).min(1.0f - eps);
+        return -(target.array() * p.array().log() +
+                 (1.0f - target.array()) *
+                 (1.0f - p.array()).log()).mean();
+    },
+    [](RowVector& target, RowVector& prediction) {
+        const Scalar eps = 1e-7f;
+        RowVector p = prediction.array().max(eps).min(1.0f - eps);
+        return ((p - target).array() /
+                (p.array() * (1.0f - p.array()))).matrix()
+                / target.size();
+    }
 };

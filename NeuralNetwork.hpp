@@ -5,6 +5,7 @@
 #include <vector>
 #include <algorithm>
 #include <functional>
+#include <iomanip>
 
 // use typedefs for future ease for changing data types like : float to double
 typedef float Scalar;
@@ -15,6 +16,11 @@ typedef Eigen::VectorXf ColVector;
 struct Activation {
     std::function<Scalar(Scalar)> function;
     std::function<Scalar(Scalar)> derivative;
+};
+
+struct Loss {
+    std::function<Scalar(RowVector&, RowVector&)> function;
+    std::function<RowVector(RowVector&, RowVector&)> derivative;
 };
 
 // neural network implementation class!
@@ -31,6 +37,7 @@ public:
     NeuralNetwork(std::vector<uint> topology,
                   Activation hiddenActivation,
                   Activation outputActivation,
+                  Loss loss,
                   Scalar learningRate = Scalar(0.005));
 
     // Provided Activator functions
@@ -38,6 +45,12 @@ public:
     static const Activation SIGMOID;
     static const Activation RELU;
     static const Activation ID;
+
+    // Provided Loss functions
+    static const Loss HSE; // Half-squared-error
+    static const Loss MSE; // Mean squared error
+    static const Loss MAE; // Mean absolute error
+    static const Loss BCE; // Binary cross-entropy
 
     ///////////////////////
     // Using Neural Network
@@ -65,6 +78,7 @@ private:
     void initialize(std::vector<uint> topology,
                     Activation hiddenActivation,
                     Activation outputActivation,
+                    Loss loss,
                     Scalar learningRate);
 
     // storage objects for working of neural network
@@ -84,5 +98,8 @@ private:
     // Storing hidden layer and output layer activation functions + derivatives
     Activation hiddenActivation;
     Activation outputActivation;
+
+    // Storing loss function + derivative
+    Loss loss;
 
 };
