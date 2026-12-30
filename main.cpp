@@ -20,10 +20,10 @@ int main()
     NeuralNetwork n({ input_size, 10, 1 }, // Topology
                     NeuralNetwork::RELU, // HiddenActivation
                     NeuralNetwork::SIGMOID, // OutputActivation
-                    NeuralNetwork::MSE,
+                    NeuralNetwork::BCE,
                     Scalar(.01)); // Learning rate
     data in_dat, out_dat;
-    // genData("test");
+
     if (!ReadCSV("rand_input.txt", in_dat) || 
         !ReadCSV("rand_output.txt", out_dat)){
             std::cout << "ERROR in oreading CSVs\n";

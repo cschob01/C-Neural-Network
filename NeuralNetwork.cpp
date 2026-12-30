@@ -1,5 +1,16 @@
 #include "NeuralNetwork.hpp"
 
+// Helpers
+static std::string readSection(std::istream& in, const std::string& label);
+static Activation getActivationByName(const std::string name);
+static Loss getLossByName(const std::string name);
+
+template <typename T>
+static std::vector<T*> cloneAll(const std::vector<T*>& source);
+
+template <typename T>
+static void deleteAll(std::vector<T*>& items);
+
 // Simple Constructor
 NeuralNetwork::NeuralNetwork(std::vector<uint> topology, Scalar learningRate)
 {
@@ -55,6 +66,40 @@ NeuralNetwork::NeuralNetwork(std::string filename) {
 
     if (file.peek() != std::ifstream::traits_type::eof())
         throw std::runtime_error("Unexpected extra data in " + filename);
+}
+
+// Copy constructor
+NeuralNetwork::NeuralNetwork(const NeuralNetwork& other)
+    : neuronLayers(cloneAll(other.neuronLayers)),
+      cacheLayers(cloneAll(other.cacheLayers)),
+      deltas(cloneAll(other.deltas)),
+      weights(cloneAll(other.weights)),
+      learningRate(other.learningRate),
+      topology(other.topology),
+      hiddenActivation(other.hiddenActivation),
+      outputActivation(other.outputActivation),
+      loss(other.loss) {}
+
+// Copy constructor
+NeuralNetwork& NeuralNetwork::operator=(NeuralNetwork other) {
+    std::swap(neuronLayers, other.neuronLayers);
+    std::swap(cacheLayers, other.cacheLayers);
+    std::swap(deltas, other.deltas);
+    std::swap(weights, other.weights);
+    std::swap(learningRate, other.learningRate);
+    std::swap(topology, other.topology);
+    std::swap(hiddenActivation, other.hiddenActivation);
+    std::swap(outputActivation, other.outputActivation);
+    std::swap(loss, other.loss);
+    return *this;  // the old data is freed when "other" is destroyed
+}
+
+// Destructor
+NeuralNetwork::~NeuralNetwork() {
+    deleteAll(neuronLayers);
+    deleteAll(cacheLayers);
+    deleteAll(deltas);
+    deleteAll(weights);
 }
 
 void NeuralNetwork::initialize(std::vector<uint> topology,
@@ -147,7 +192,7 @@ void NeuralNetwork::calcErrors(RowVector& output)
     // we will begin by the last hidden layer
     // and we will continue till the first hidden layer
     for (uint i = topology.size() - 2; i > 0; i--) {
-        (*deltas[i]) = (*deltas[i + 1]) * (weights[i]->transpose())
+        (*deltas[i]) = ((*deltas[i + 1]) * (weights[i]->transpose()))
                        .cwiseProduct(cacheLayers[i]->unaryExpr(hiddenActivation.derivative));
     }
 }
@@ -323,7 +368,7 @@ const Loss NeuralNetwork::BCE = {
     }
 };
 
-std::string NeuralNetwork::readSection(std::istream& in, const std::string& label) {
+static std::string readSection(std::istream& in, const std::string& label) {
     std::string line;
     while (std::getline(in, line)) {
         if (line == label && std::getline(in, line))
@@ -332,20 +377,36 @@ std::string NeuralNetwork::readSection(std::istream& in, const std::string& labe
     throw std::runtime_error("Missing section: " + label);
 }
 
-Activation NeuralNetwork::getActivationByName(std::string name) {
-    if (name == TANH.name) return TANH;
-    if (name == SIGMOID.name) return SIGMOID;
-    if (name == RELU.name) return RELU;
-    if (name == ID.name) return ID;
+static Activation getActivationByName(std::string name) {
+    if (name == NeuralNetwork::TANH.name) return NeuralNetwork::TANH;
+    if (name == NeuralNetwork::SIGMOID.name) return NeuralNetwork::SIGMOID;
+    if (name == NeuralNetwork::RELU.name) return NeuralNetwork::RELU;
+    if (name == NeuralNetwork::ID.name) return NeuralNetwork::ID;
 
     throw std::runtime_error("Unrecognized activation name: " + name);
 }
 
-Loss NeuralNetwork::getLossByName(std::string name) {
-    if (name == HSE.name) return HSE;
-    if (name == MSE.name) return MSE;
-    if (name == MAE.name) return MAE;
-    if (name == BCE.name) return BCE;
+static Loss getLossByName(std::string name) {
+    if (name == NeuralNetwork::HSE.name) return NeuralNetwork::HSE;
+    if (name == NeuralNetwork::MSE.name) return NeuralNetwork::MSE;
+    if (name == NeuralNetwork::MAE.name) return NeuralNetwork::MAE;
+    if (name == NeuralNetwork::BCE.name) return NeuralNetwork::BCE;
 
     throw std::runtime_error("Unrecognized loss name: " + name);
+}
+
+template <typename T>
+static std::vector<T*> cloneAll(const std::vector<T*>& source) {
+    std::vector<T*> copy;
+    copy.reserve(source.size());
+    for (const T* item : source)
+        copy.push_back(new T(*item));
+    return copy;
+}
+
+template <typename T>
+static void deleteAll(std::vector<T*>& items) {
+    for (T* item : items)
+        delete item;
+    items.clear();
 }

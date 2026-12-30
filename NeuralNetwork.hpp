@@ -10,6 +10,7 @@
 #include <sstream>
 #include <stdexcept>
 #include <string>
+#include <utility>
 
 // use typedefs for future ease for changing data types like : float to double
 typedef float Scalar;
@@ -29,7 +30,7 @@ struct Loss {
     std::function<RowVector(RowVector&, RowVector&)> derivative;
 };
 
-// neural network implementation class!
+// neural network implementation class
 class NeuralNetwork {
 public:
     ///////////////////////
@@ -48,6 +49,13 @@ public:
 
     // Load pre-trained Neural Network
     NeuralNetwork(std::string filename);
+
+    // Deep copy constructors
+    NeuralNetwork(const NeuralNetwork& other);
+    NeuralNetwork& operator=(NeuralNetwork other);
+
+    // Destructor
+    ~NeuralNetwork();
 
     // Provided Activator functions
     static const Activation TANH;
@@ -116,10 +124,5 @@ private:
 
     // Storing loss function + derivative
     Loss loss;
-
-    // Helper
-    std::string readSection(std::istream& in, const std::string& label);
-    Loss getLossByName(std::string name);
-    Activation getActivationByName(std::string name);
 
 };
