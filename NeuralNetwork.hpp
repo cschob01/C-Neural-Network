@@ -2,10 +2,14 @@
 // #include <eigen3/Eigen/Eigen>
 #include <Eigen/Dense>
 #include <iostream>
+#include <fstream>
 #include <vector>
 #include <algorithm>
 #include <functional>
 #include <iomanip>
+#include <sstream>
+#include <stdexcept>
+#include <string>
 
 // use typedefs for future ease for changing data types like : float to double
 typedef float Scalar;
@@ -14,11 +18,13 @@ typedef Eigen::RowVectorXf RowVector;
 typedef Eigen::VectorXf ColVector;
 
 struct Activation {
+    std::string name;
     std::function<Scalar(Scalar)> function;
     std::function<Scalar(Scalar)> derivative;
 };
 
 struct Loss {
+    std::string name;
     std::function<Scalar(RowVector&, RowVector&)> function;
     std::function<RowVector(RowVector&, RowVector&)> derivative;
 };
@@ -40,6 +46,9 @@ public:
                   Loss loss,
                   Scalar learningRate = Scalar(0.005));
 
+    // Load pre-trained Neural Network
+    NeuralNetwork(std::string filename);
+
     // Provided Activator functions
     static const Activation TANH;
     static const Activation SIGMOID;
@@ -56,6 +65,25 @@ public:
     // Using Neural Network
     ///////////////////////
 
+    // function to train the neural network give an array of data points
+    // void train(std::vector<RowVector*> data);
+    void train(std::vector<RowVector*> input_data, 
+               std::vector<RowVector*> output_data);
+    
+    // Function for testing neural network's predictions. No weight updates
+    // or backpropogation occur.
+    std::vector<RowVector> predict(const std::vector<RowVector*>& input_data);
+
+    bool store(std::string filename) const;
+
+private:
+
+    void initialize(std::vector<uint> topology,
+                    Activation hiddenActivation,
+                    Activation outputActivation,
+                    Loss loss,
+                    Scalar learningRate);
+    
     // function for forward propagation of data
     void propagateForward(RowVector& input);
 
@@ -67,19 +95,6 @@ public:
 
     // function to update the weights of connections
     void updateWeights();
-
-    // function to train the neural network give an array of data points
-    // void train(std::vector<RowVector*> data);
-    void train(std::vector<RowVector*> input_data, 
-               std::vector<RowVector*> output_data);
-
-private:
-
-    void initialize(std::vector<uint> topology,
-                    Activation hiddenActivation,
-                    Activation outputActivation,
-                    Loss loss,
-                    Scalar learningRate);
 
     // storage objects for working of neural network
     /*
@@ -101,5 +116,10 @@ private:
 
     // Storing loss function + derivative
     Loss loss;
+
+    // Helper
+    std::string readSection(std::istream& in, const std::string& label);
+    Loss getLossByName(std::string name);
+    Activation getActivationByName(std::string name);
 
 };

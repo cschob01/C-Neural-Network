@@ -16,6 +16,47 @@ NeuralNetwork::NeuralNetwork(std::vector<uint> topology,
     initialize(topology, hiddenActivation, outputActivation, loss, learningRate);
 }
 
+// Load pre-trained Neural Network
+NeuralNetwork::NeuralNetwork(std::string filename) {
+    std::ifstream file(filename, std::ios::binary);
+    if (!file) throw std::runtime_error("Could not open " + filename);
+
+    std::istringstream sizes(readSection(file, "Topology:"));
+    int size;
+    std::vector<uint> topology;
+    while (sizes >> size) topology.push_back(size);
+
+    if (!sizes.eof() || topology.empty())
+        throw std::runtime_error("Invalid topology in " + filename);
+
+    std::string hiddenName   = readSection(file, "Hidden Activation Function:");
+    std::string outputName   = readSection(file, "Output Activation Function:");
+    std::string lossName     = readSection(file, "Loss Function:");
+
+    Activation hiddenActivation = getActivationByName(hiddenName);
+    Activation outputActivation = getActivationByName(outputName);
+    Loss loss = getLossByName(lossName);
+
+    std::istringstream rateStream(readSection(file, "Learning Rate:"));
+    Scalar learningRate;
+    if (!(rateStream >> learningRate))
+        throw std::runtime_error("Invalid learning rate in " + filename);
+
+    initialize(topology, hiddenActivation, outputActivation, loss, learningRate);
+
+    // Setting weights
+    readSection(file, "Weights:"); // Positions FILE pointer
+
+    for (auto& w : weights) {
+        if (!file.read(reinterpret_cast<char*>(w->data()),
+                    w->size() * sizeof(Scalar)))
+            throw std::runtime_error("Truncated weights in " + filename);
+    }
+
+    if (file.peek() != std::ifstream::traits_type::eof())
+        throw std::runtime_error("Unexpected extra data in " + filename);
+}
+
 void NeuralNetwork::initialize(std::vector<uint> topology,
                                Activation hiddenActivation,
                                Activation outputActivation,
@@ -161,7 +202,47 @@ void NeuralNetwork::train(std::vector<RowVector*> input_data, std::vector<RowVec
     }
 }
 
+std::vector<RowVector> NeuralNetwork::predict(const std::vector<RowVector*>& input_data)
+{
+    std::vector<RowVector> y_hat;
+    y_hat.reserve(input_data.size());
+
+    for (RowVector* input : input_data) {
+        propagateForward(*input);
+        y_hat.push_back(*neuronLayers.back());
+    }
+    return y_hat;
+}
+
+bool NeuralNetwork::store(std::string filename) const {
+    std::ofstream file(filename, std::ios::binary);
+    if (!file) return false;
+
+    file << "--------------------------\n"
+         << "     [Neural Network]\n"
+         << "--------------------------\n\n";
+
+    file << "Topology:\n";
+    for (std::size_t i = 0; i < topology.size(); i++)
+        file << (i ? " " : "") << topology[i];
+    file << "\n\n";
+
+    file << "Hidden Activation Function:\n" << hiddenActivation.name << "\n\n"
+         << "Output Activation Function:\n" << outputActivation.name << "\n\n"
+         << "Loss Function:\n" << loss.name << "\n\n"
+         << "Learning Rate:\n" << learningRate << "\n\n";
+
+    file << "-----------\nWeights:\n-----------\n";
+    for (const auto& w : weights){
+        file.write(reinterpret_cast<const char*>(w->data()), w->size() * sizeof(Scalar));
+    }
+
+    file.flush();
+    return file.good();
+}
+
 const Activation NeuralNetwork::TANH = {
+    "TANH",
     [](Scalar x) { return std::tanh(x); },
     [](Scalar x) {
         Scalar t = std::tanh(x);
@@ -170,6 +251,7 @@ const Activation NeuralNetwork::TANH = {
 };
 
 const Activation NeuralNetwork::SIGMOID = {
+    "SIGMOID",
     [](Scalar x) { return 1.0f / (1.0f + std::exp(-x)); },
     [](Scalar x) {
         Scalar s = 1.0f / (1.0f + std::exp(-x));
@@ -178,16 +260,19 @@ const Activation NeuralNetwork::SIGMOID = {
 };
 
 const Activation NeuralNetwork::RELU = {
+    "RELU",
     [](Scalar x) { return std::max(Scalar(0), x); },
     [](Scalar x) { return x > 0 ? 1.0f : 0.0f; }
 };
 
 const Activation NeuralNetwork::ID = {
+    "ID",
     [](Scalar x) { return x; },
     [](Scalar x) { return 1.0f; }
 };
 
 const Loss NeuralNetwork::HSE = {
+    "HSE",
     [](RowVector& target, RowVector& prediction) {
         return 0.5f * (target - prediction).squaredNorm();
     },
@@ -197,6 +282,7 @@ const Loss NeuralNetwork::HSE = {
 };
 
 const Loss NeuralNetwork::MSE = {
+    "MSE",
     [](RowVector& target, RowVector& prediction) {
         return (target - prediction).squaredNorm() / target.size();
     },
@@ -206,6 +292,7 @@ const Loss NeuralNetwork::MSE = {
 };
 
 const Loss NeuralNetwork::MAE = {
+    "MAE",
     [](RowVector& target, RowVector& prediction) {
         return (target - prediction).cwiseAbs().mean();
     },
@@ -219,6 +306,7 @@ const Loss NeuralNetwork::MAE = {
 };
 
 const Loss NeuralNetwork::BCE = {
+    "BCE",
     [](RowVector& target, RowVector& prediction) {
         const Scalar eps = 1e-7f;
         RowVector p = prediction.array().max(eps).min(1.0f - eps);
@@ -234,3 +322,30 @@ const Loss NeuralNetwork::BCE = {
                 / target.size();
     }
 };
+
+std::string NeuralNetwork::readSection(std::istream& in, const std::string& label) {
+    std::string line;
+    while (std::getline(in, line)) {
+        if (line == label && std::getline(in, line))
+            return line;
+    }
+    throw std::runtime_error("Missing section: " + label);
+}
+
+Activation NeuralNetwork::getActivationByName(std::string name) {
+    if (name == TANH.name) return TANH;
+    if (name == SIGMOID.name) return SIGMOID;
+    if (name == RELU.name) return RELU;
+    if (name == ID.name) return ID;
+
+    throw std::runtime_error("Unrecognized activation name: " + name);
+}
+
+Loss NeuralNetwork::getLossByName(std::string name) {
+    if (name == HSE.name) return HSE;
+    if (name == MSE.name) return MSE;
+    if (name == MAE.name) return MAE;
+    if (name == BCE.name) return BCE;
+
+    throw std::runtime_error("Unrecognized loss name: " + name);
+}
